@@ -16,6 +16,40 @@ The shared foundation encoder extracts context features and depth distributions 
 
 At each image location, the method retains the four most probable historical depth candidates.
 
+## Implementation Details
+
+### HID: Geometric relation kernels (Eq. 1)
+
+Let $x=d-d_{t-i}^{j}$ be the current depth hypothesis minus the reprojected historical depth. The surface Gaussian has standard deviation $h$, one depth bin ($0.5\,\mathrm{m}$).
+
+$$
+\begin{aligned}
+g_{\mathrm{surface}}(x) &= \exp\!\left[-\tfrac12(x/h)^2\right],\\
+g_{\mathrm{front}}(x) &= [1-g_{\mathrm{surface}}(x)]\,\sigma(x/h),\\
+g_{\mathrm{behind}}(x) &= [1-g_{\mathrm{surface}}(x)]\,[1-\sigma(x/h)],
+\end{aligned}
+$$
+
+Here $\sigma$ is the sigmoid. The kernels are nonnegative and sum to one. Averaging over the current depth distribution and applying the projection mask gives $\sum_r q_{t-i,j}^{r}\leq1$.
+
+### SAVA: Temporal decay and the unobserved residual (Eqs. 2–3)
+
+After within-frame normalization, frame $t-i$ receives weight $w_i=2^{-i/5}$, with a five-frame half-life. The weights are normalized over valid frames. When both selected frames are valid, offsets 5 and 10 receive normalized weights $2/3$ and $1/3$.
+
+The total and state-specific features share the same candidates, voxel normalization denominator, temporal weights, and linear smoothing. Thus $H^u=H-\sum_r H^r$ is equivalent to aggregating with the nonnegative residual weight $1-\sum_r q_{c,r}$. Candidate features can be negative, so $H^u$ can contain negative values. The reconstruction network processes $H^u$ alongside the three refined state features.
+
+### Training: Size-aware cosine margin (Eq. 4)
+
+For an occupied, labeled voxel $v$, $\ell_{v,e}^{+}$ and $\ell_{v,e}^{-}$ count consecutive voxels with the same ground-truth label in the two directions of axis $e$. Both counts include $v$.
+
+$$
+S_v=\max_{e\in\{x,y,z\}}\left(\ell_{v,e}^{+}+\ell_{v,e}^{-}\right),
+\qquad
+m_v=0.2\exp(-S_v/8).
+$$
+
+The margin applies only to the ground-truth class.
+
 ## Qualitative Results
 
 The four-way comparison on SemanticKITTI sequence 08 shows the ground truth alongside FoundationSSC, HTCL-S, and StateSSC. In the illustrated scenes, StateSSC preserves the main road layout and roadside vehicles; fine vegetation remains less complete than the ground truth.
@@ -50,5 +84,5 @@ StateSSC achieves **49.27% IoU** and **22.07% mIoU** on SSCBench-KITTI-360, with
 
 | Method | Total Parameters (M) | Trainable Parameters (M) | Mean Inference Time (s/frame) ↓ | Peak Inference Memory (MiB) ↓ |
 |---|---:|---:|---:|---:|
-| Baseline | 440.882 | 63.785 | 1.962 | 4514.0 |
-| StateSSC(ours) | 441.229 | 64.131 | 1.973 | 4601.7 |
+| FoundationSSC | 440.882 | 63.785 | 1.962 | 4514.0 |
+| StateSSC V4 | 441.229 | 64.131 | 1.973 | 4601.7 |
